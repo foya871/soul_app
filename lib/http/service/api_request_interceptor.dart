@@ -1,0 +1,58 @@
+/*
+ * @Author: wangdazhuang
+ * @Date: 2024-10-19 09:25:19
+ * @LastEditTime: 2025-06-20 10:29:36
+ * @LastEditors: wdz
+ * @Description: 
+ * @FilePath: /soul_app/lib/http/service/api_request_interceptor.dart
+ */
+
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
+
+import '../../generate/app_build_config.dart';
+import '../../services/storage_service.dart';
+import '../../utils/logger.dart';
+import 'api_const.dart';
+import 'api_white_list.dart';
+
+////请求拦截器
+abstract class ApiRequestInterceptor {
+  static void Function(RequestOptions, RequestInterceptorHandler) onRequest =
+      (options, handler) {
+    final localStore = Get.find<StorageService>();
+    final token = localStore.token ?? '';
+    final accToken = localStore.accessToken ?? '';
+    if (token.isNotEmpty) options.headers["aut"] = token;
+    final path = options.path;
+    final inList = ApiWhiteList.whiteList.contains(path);
+    if (!inList) {
+      if (accToken.isNotEmpty) {
+        options.headers['accAut'] = 'Bearer $accToken';
+      }
+      final nonce = (Random().nextInt(900000) + 100000).toString();
+      logger.d('X-Nonce >>>>>>>> $nonce');
+      options.headers['X-Nonce'] = nonce;
+    }
+
+    final t = DateTime.now().millisecondsSinceEpoch.toString();
+    options.headers["t"] = t;
+    options.headers["s"] =
+        md5.convert(utf8.encode(t.substring(3, 8))).toString();
+    if (kIsWeb) options.headers["User-Mark"] = AppBuildConfig.appName;
+    options.headers[Headers.acceptHeader] =
+        ApiConst.kContentTypeApplicationJSON;
+    if (!kIsWeb) options.headers["User-Agent"] = ApiConst.kNativeDeviceUA;
+    final did = localStore.deviceId ?? '';
+    if (did.isNotEmpty) options.headers["deviceId"] = did;
+    if (options.method.toUpperCase() == 'POST' && options.data == null) {
+      options.data = {};
+    }
+    return handler.next(options);
+  };
+}
